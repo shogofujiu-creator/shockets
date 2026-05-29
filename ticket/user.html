@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>公演チケットお申し込みフォーム</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #f8fafc; color: #334155; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; box-sizing: border-box; }
+        .form-container { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 30px; width: 100%; max-width: 500px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+        h1 { font-size: 1.4rem; color: #800020; margin-top: 0; margin-bottom: 8px; text-align: center; line-height: 1.4; }
+        .subtitle { font-size: 0.9rem; color: #64748b; text-align: center; margin-bottom: 25px; line-height: 1.5; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: bold; margin-bottom: 6px; color: #475569; }
+        .form-group input, .form-group select { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 1rem; transition: border 0.15s; }
+        .form-group input:focus, .form-group select:focus { border-color: #800020; outline: none; }
+        .code-status { font-size: 0.8rem; margin-top: 5px; font-weight: bold; display: none; }
+        .code-status.valid { color: #166534; }
+        .code-status.invalid { color: #b91c1c; }
+        .submit-btn { width: 100%; background: #800020; color: white; border: none; padding: 14px; border-radius: 6px; font-size: 1rem; font-weight: bold; cursor: pointer; transition: background 0.2s; margin-top: 10px; }
+        .submit-btn:hover { background: #600018; }
+        .submit-btn:disabled { background: #cbd5e1; color: #94a3b8; cursor: not-allowed; }
+        .soldout-msg { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 15px; border-radius: 6px; text-align: center; font-weight: bold; font-size: 1.1rem; }
+        .success-box { display: none; text-align: center; padding: 20px 0; }
+        .success-box h2 { color: #15803d; font-size: 1.4rem; margin-bottom: 12px; }
+        .success-box p { font-size: 0.95rem; color: #475569; line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<div class="form-container">
+    <div id="formFields">
+        <h1 id="displayTitle">読み込み中...</h1>
+        <div class="subtitle" id="displaySub"></div>
+
+        <div id="soldOutContainer" style="display: none;" class="soldout-msg">
+            🚨 申し訳ありません。チケットは全席完売いたしました。
+        </div>
+
+        <form id="ticketForm" onsubmit="handleSubmit(event)" style="display: none;">
+            <div class="form-group">
+                <label>お名前（名義） <span style="color:#ef4444;">*</span></label>
+                <input type="text" id="userName" required placeholder="例: 早稲田 太郎">
+            </div>
+
+            <div class="form-group">
+                <label>メールアドレス <span style="color:#ef4444;">*</span></label>
+                <input type="email" id="userEmail" required placeholder="例: wadaiko@example.com">
+            </div>
+
+            <div class="form-group">
+                <label>希望枚数 <span style="color:#ef4444;">*</span></label>
+                <select id="ticketCount" required>
+                    <option value="1">1枚</option>
+                    <option value="2">2枚</option>
+                    <option value="3">3枚</option>
+                    <option value="4">4枚</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>内販コード（お持ちでない方は「外販」と入力してください） <span style="color:#ef4444;">*</span></label>
+                <input type="text" id="codeType" required value="外販" oninput="validateCode()">
+                <div id="codeStatusMsg" class="code-status"></div>
+            </div>
+
+            <button type="submit" id="submitBtn" class="submit-btn">🎫 チケットを申し込む</button>
+        </form>
+    </div>
+
+    <div id="successBox" class="success-box">
+        <h2>🎉 お申し込み完了</h2>
+        <p id="displaySuccessMsg"></p>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, doc, addDoc, getDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBDDlmF9qbKDbAD-aks3pxtjEDJQoS6MOQ",
+        authDomain: "shockers-8039a.firebaseapp.com",
+        projectId: "shockers-8039a",
+        storageBucket: "shockers-8039a.firebasestorage.app",
+        messagingSenderId: "608711484711",
+        appId: "1:608711484711:web:036c1098daf2f63ebfb502"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let dbConfig = { pageTitle: '', pageSub: '', successMsg: '', maxTickets: 1000, codes: [] };
+    let isCodeValid = true;
+
+    async function initForm() {
+        try {
+            const docSnap = await getDoc(doc(db, "config", "master"));
+            if (docSnap.exists()) {
+                dbConfig = docSnap.data();
+            } else {
+                dbConfig = {
+                    pageTitle: '早稲田大学 大隈記念講堂 単独公演 チケット予約フォーム',
+                    pageSub: '内販コードをお持ちの方は入力してください。がない場合は「外販」のままで進めてください。',
+                    successMsg: 'チケットのお申し込みが完了いたしました！当日のご来場をお待ちしております。',
+                    maxTickets: 1000,
+                    codes: [{ code: '外販', name: '一般外販', color: '#a855f7' }]
+                };
+            }
+
+            document.getElementById('displayTitle').innerText = dbConfig.pageTitle;
+            document.getElementById('displaySub').innerText = dbConfig.pageSub;
+
+            const querySnapshot = await getDocs(collection(db, "tickets"));
+            let totalSold = 0;
+            querySnapshot.forEach((doc) => {
+                totalSold += parseInt(doc.data().count || 0);
+            });
+
+            const maxT = parseInt(dbConfig.maxTickets || 1000);
+            if (totalSold >= maxT) {
+                document.getElementById('soldOutContainer').style.display = 'block';
+                document.getElementById('ticketForm').style.display = 'none';
+            } else {
+                document.getElementById('soldOutContainer').style.display = 'none';
+                document.getElementById('ticketForm').style.display = 'block';
+                validateCode();
+            }
+        } catch (e) {
+            console.error("Error loading configuration: ", e);
+            document.getElementById('displayTitle').innerText = "エラーが発生しました";
+        }
+    }
+
+    window.validateCode = function() {
+        const inputCode = document.getElementById('codeType').value.trim();
+        const statusMsg = document.getElementById('codeStatusMsg');
+        const submitBtn = document.getElementById('submitBtn');
+
+        if (!inputCode) {
+            statusMsg.style.display = 'block';
+            statusMsg.className = 'code-status invalid';
+            statusMsg.innerText = '⚠️ コードを入力してください。';
+            submitBtn.disabled = true;
+            isCodeValid = false;
+            return;
+        }
+
+        const found = dbConfig.codes.find(c => c.code.toLowerCase() === inputCode.toLowerCase());
+
+        if (found) {
+            statusMsg.style.display = 'block';
+            statusMsg.className = 'code-status valid';
+            statusMsg.innerText = `✅ 認証成功: ${found.name}`;
+            submitBtn.disabled = false;
+            isCodeValid = true;
+        } else {
+            statusMsg.style.display = 'block';
+            statusMsg.className = 'code-status invalid';
+            statusMsg.innerText = '❌ 間違った内販コードです。正しく入力するか「外販」にしてください。';
+            submitBtn.disabled = true;
+            isCodeValid = false;
+        }
+    }
+
+    window.handleSubmit = async function(e) {
+        e.preventDefault();
+        
+        if (!isCodeValid) {
+            alert("入力された内販コードが正しくありません。");
+            return;
+        }
+
+        const submitBtn = document.getElementById('submitBtn');
+        submitBtn.disabled = true;
+        submitBtn.innerText = "⏳ 処理中...";
+
+        const name = document.getElementById('userName').value.trim();
+        const email = document.getElementById('userEmail').value.trim();
+        const count = parseInt(document.getElementById('ticketCount').value);
+        const codeType = document.getElementById('codeType').value.trim();
+
+        try {
+            const querySnapshot = await getDocs(collection(db, "tickets"));
+            let totalSold = 0;
+            querySnapshot.forEach((doc) => {
+                totalSold += parseInt(doc.data().count || 0);
+            });
+            const maxT = parseInt(dbConfig.maxTickets || 1000);
+            
+            if (totalSold + count > maxT) {
+                alert(`大変申し訳ありません。残り枚数（残り ${maxT - totalSold} 枚）が不足しているため、ご希望の枚数を購入できません。`);
+                initForm();
+                return;
+            }
+
+            const initialSeatIds = Array(count).fill(null);
+
+            await addDoc(collection(db, "tickets"), {
+                name: name,
+                email: email,
+                count: count,
+                codeType: codeType,
+                seatIds: initialSeatIds,
+                scannedSeats: [],
+                status: 'reserved',
+                createdAt: serverTimestamp()
+            });
+
+            document.getElementById('displaySuccessMsg').innerText = dbConfig.successMsg;
+            document.getElementById('formFields').style.display = 'none';
+            document.getElementById('successBox').style.display = 'block';
+
+        } catch (error) {
+            console.error("Error adding document: ", error);
+            alert("送信中にエラーが発生しました。お手数ですが再度お試しください。");
+            submitBtn.disabled = false;
+            submitBtn.innerText = "🎫 チケットを申し込む";
+        }
+    }
+
+    window.onload = initForm;
+</script>
+</body>
+</html>

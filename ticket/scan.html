@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>当日受付 QRコードスキャナー</title>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+            transition: background-color 0.2s ease; /* 画面色がパッと変わるアニメーション */
+        }
+        /* 成功時：画面全体をパッと明るい緑色に */
+        body.scan-success { background-color: #10b981 !important; color: #ffffff !important; }
+        /* エラー時：画面全体をパッと赤色に */
+        body.scan-error { background-color: #ef4444 !important; color: #ffffff !important; }
+
+        .header {
+            text-align: center;
+            padding: 15px;
+            background: rgba(30, 41, 59, 0.9);
+            backdrop-filter: blur(8px);
+            width: 100%;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            position: fixed;
+            top: 0;
+            z-index: 10;
+            transition: background-color 0.2s;
+        }
+        body.scan-success .header { background: rgba(6, 95, 70, 0.9); }
+        body.scan-error .header { background: rgba(127, 29, 29, 0.9); }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: #38bdf8;
+            letter-spacing: 1px;
+            transition: color 0.2s;
+        }
+        body.scan-success .header h1, body.scan-error .header h1 { color: #fff; }
+        
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-width: 500px;
+            padding: 20px;
+            margin-top: 60px;
+            margin-bottom: 120px;
+            box-sizing: border-box;
+        }
+        
+        .scanner-box {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 4px solid #334155;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.2s;
+        }
+        body.scan-success .scanner-box { border-color: #fff; }
+        body.scan-error .scanner-box { border-color: #fff; }
+        
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        canvas {
+            display: none;
+        }
+
+        .scan-laser {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: #ef4444;
+            box-shadow: 0 0 12px #ef4444;
+            animation: scanning 2s linear infinite;
+            z-index: 2;
+        }
+        body.scan-success .scan-laser, body.scan-error .scan-laser { display: none !important; }
+
+        @keyframes scanning {
+            0% { top: 0%; }
+            50% { top: 100%; }
+            100% { top: 0%; }
+        }
+
+        .result-panel {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 500px;
+            background: #1e293b;
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+            padding: 25px 20px;
+            box-shadow: 0 -10px 15px -3px rgba(0,0,0,0.3);
+            box-sizing: border-box;
+            text-align: center;
+            z-index: 10;
+            transition: background-color 0.2s;
+        }
+        body.scan-success .result-panel { background: #065f46; }
+        body.scan-error .result-panel { background: #7f1d1d; }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.95rem;
+            margin-bottom: 12px;
+            background: #475569;
+            color: #cbd5e1;
+            border: 1px solid transparent;
+        }
+        body.scan-success .status-badge { background: #fff; color: #065f46; }
+        body.scan-error .status-badge { background: #fff; color: #7f1d1d; }
+
+        .result-message {
+            font-size: 1.3rem;
+            font-weight: bold;
+            margin: 5px 0;
+            min-height: 32px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>📱 当日受付 QRスキャナーシステム</h1>
+</div>
+
+<div class="container">
+    <div class="scanner-box">
+        <div class="scan-laser" id="laser"></div>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+    </div>
+</div>
+
+<div class="result-panel">
+    <div id="statusBadge" class="status-badge">スキャン待機中</div>
+    <div id="resultMessage" class="result-message">カメラにQRコードをかざしてください</div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, doc, getDocs, updateDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBDDlmF9qbKDbAD-aks3pxtjEDJQoS6MOQ",
+        authDomain: "shockers-8039a.firebaseapp.com",
+        projectId: "shockers-8039a",
+        storageBucket: "shockers-8039a.firebasestorage.app",
+        messagingSenderId: "608711484711",
+        appId: "1:608711484711:web:036c1098daf2f63ebfb502"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    
+    let isScanningLocked = false;
+
+    // カメラ起動
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+        .then(function(stream) {
+            video.srcObject = stream;
+            video.setAttribute("playsinline", true);
+            video.play();
+            requestAnimationFrame(tick);
+        })
+        .catch(function(err) {
+            updateStatus("error", "カメラの起動に失敗しました。カメラ権限を許可してください。");
+        });
+
+    function tick() {
+        if (video.readyState === video.HAVE_ENOUGH_DATA && !isScanningLocked) {
+            canvas.height = video.videoHeight;
+            canvas.width = video.videoWidth;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                inversionAttempts: "dontInvert",
+            });
+
+            if (code && code.data) {
+                processScannedQR(code.data);
+            }
+        }
+        requestAnimationFrame(tick);
+    }
+
+    async function processScannedQR(seatId) {
+        if (isScanningLocked) return;
+        isScanningLocked = true;
+        document.getElementById("laser").style.display = "none";
+
+        updateStatus("info", "照合中...");
+
+        try {
+            const ticketsRef = collection(db, "tickets");
+            const q = query(ticketsRef, where("seatIds", "array-contains", seatId));
+            const querySnapshot = await getDocs(q);
+
+            if (querySnapshot.empty) {
+                updateStatus("error", `❌ 未登録の座席\n(${seatId})`);
+                setTimeout(resetScannerLock, 3000); // 3秒後に待機状態へリセット
+                return;
+            }
+
+            let ticketDoc = null;
+            let ticketData = null;
+            querySnapshot.forEach((doc) => {
+                ticketDoc = doc;
+                ticketData = doc.data();
+            });
+
+            let scannedSeats = ticketData.scannedSeats || [];
+
+            // 【要望反映】「入場済み」判定を完全撤廃。正しい席なら何度スキャンしてもOKにする
+            if (!scannedSeats.includes(seatId)) {
+                scannedSeats.push(seatId);
+            }
+            
+            const actualSeatsCount = ticketData.seatIds.filter(s => s !== null).length;
+            const isAllScanned = scannedSeats.length === actualSeatsCount;
+
+            await updateDoc(doc(db, "tickets", ticketDoc.id), {
+                scannedSeats: scannedSeats,
+                status: isAllScanned ? 'scanned' : 'reserved'
+            });
+
+            // 画面の色が緑になり、わかりやすく通知されます
+            updateStatus("success", `⭕ 入場OK: ${ticketData.name}様\n座席: ${seatId}`);
+            
+            // 3秒間OK画面をキープして、自動でスキャンを再開
+            setTimeout(resetScannerLock, 3000);
+
+        } catch (error) {
+            console.error(error);
+            updateStatus("error", "通信エラーが発生しました。");
+            setTimeout(resetScannerLock, 3000);
+        }
+    }
+
+    function updateStatus(type, message) {
+        const badge = document.getElementById("statusBadge");
+        const msgEl = document.getElementById("resultMessage");
+        
+        document.body.className = ""; // 背景クラスをクリア
+        badge.className = "status-badge";
+        msgEl.innerText = message;
+
+        if (type === "success") {
+            badge.innerText = "認証成功";
+            document.body.classList.add("scan-success");
+        }
+        if (type === "error") {
+            badge.innerText = "エラー";
+            document.body.classList.add("scan-error");
+        }
+        if (type === "info") {
+            badge.innerText = "照合中";
+            badge.classList.add("info");
+        }
+    }
+
+    function resetScannerLock() {
+        isScanningLocked = false;
+        document.body.className = "";
+        document.getElementById("laser").style.display = "block";
+        
+        const badge = document.getElementById("statusBadge");
+        badge.className = "status-badge";
+        badge.innerText = "スキャン待機中";
+        document.getElementById("resultMessage").innerText = "カメラにQRコードをかざしてください";
+    }
+</script>
+</body>
+</html>

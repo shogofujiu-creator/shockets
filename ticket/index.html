@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大隈講堂 チケット管理マスターシステム</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #f8fafc; color: #334155; margin: 0; padding: 20px; }
+        .navbar { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px 25px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; border: 1px solid #e2e8f0; }
+        .navbar h1 { margin: 0; font-size: 1.2rem; color: #800020; font-weight: bold; }
+        .nav-links { display: flex; gap: 10px; }
+        .nav-btn { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 8px 16px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .nav-btn:hover { background: #e2e8f0; }
+        .nav-btn.active { background: #800020; color: #fff; border-color: #800020; }
+        .tab-content { display: none; }
+        .tab-content.active { display: flex; gap: 20px; animation: fadeIn 0.2s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .sidebar { width: 340px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(0,0,0,0.05); height: calc(100vh - 120px); box-sizing: border-box; }
+        .map-area { flex: 1; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); height: calc(100vh - 120px); box-sizing: border-box; }
+        h2 { font-size: 0.95rem; color: #1e293b; margin: 0 0 12px 0; border-bottom: 2px solid #f1f5f9; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .filter-box { background: #f1f5f9; padding: 10px; border-radius: 6px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #e2e8f0; }
+        .filter-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; gap: 5px; }
+        .filter-row select, .filter-row button { padding: 4px 8px; border-radius: 4px; border: 1px solid #cbd5e1; font-size: 0.75rem; background: #fff; cursor: pointer; }
+        .filter-row button.active-sort { background: #800020; color: white; border-color: #800020; font-weight: bold; }
+        .selection-status { background: #fffbeb; border: 1px solid #fef3c7; color: #b45309; padding: 10px; border-radius: 6px; margin-bottom: 12px; font-size: 0.85rem; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+        .cancel-select { background: #cbd5e1; border: none; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; }
+        .scroll-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .unassigned-card { background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; cursor: pointer; position: relative; }
+        .unassigned-card:hover { border-color: #cbd5e1; background: #f1f5f9; }
+        .unassigned-card.active { border-color: #800020; background: #fff5f5; box-shadow: 0 0 0 2px rgba(128,0,32,0.15); }
+        .badge { display: inline-block; padding: 2px 6px; font-size: 0.7rem; font-weight: bold; border-radius: 4px; color: #fff; margin-right: 6px; text-transform: uppercase; }
+        .order-num { position: absolute; right: 10px; top: 12px; font-size: 0.7rem; color: #94a3b8; font-family: monospace; }
+        .legend-area { display: flex; flex-wrap: wrap; gap: 12px; background: #f8fafc; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; border: 1px solid #e2e8f0; font-size: 0.8rem; }
+        .legend-item { display: flex; align-items: center; gap: 4px; font-weight: bold; }
+        .legend-color { width: 14px; height: 14px; border-radius: 2px; border: 1px solid #1e293b; }
+        .scroll-wrapper { flex: 1; overflow: auto; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; text-align: center; }
+        .stage-bar { width: 720px; background: #94a3b8; color: #fff; text-align: center; padding: 6px; font-weight: bold; margin: 0 auto 25px auto; font-size: 0.75rem; border-radius: 4px; letter-spacing: 4px; }
+        .floor-section { margin-bottom: 35px; display: flex; flex-direction: column; align-items: center; }
+        .floor-section-title { font-weight: bold; font-size: 0.75rem; color: #475569; margin-bottom: 12px; background: #e2e8f0; padding: 2px 16px; border-radius: 10px; }
+        .row-container { display: flex; align-items: center; margin-bottom: 4px; height: 18px; height: 18px; }
+        .row-label { width: 30px; font-size: 0.7rem; font-weight: bold; text-align: center; color: #94a3b8; }
+        .seats-grid { display: grid; grid-template-columns: repeat(42, 14px); column-gap: 1.5px; }
+        .seat-wrapper { display: flex; justify-content: center; align-items: center; width: 14px; height: 14px; }
+        .seat-wrapper.curve-center { transform: translateY(-2.5px); }
+        .seat-wrapper.curve-mid-left { transform: translateY(-1.2px); }
+        .seat { width: 14px; height: 14px; border-radius: 2px; background: #e2e8f0; border: 1px solid #cbd5e1; cursor: pointer; transition: all 0.1s; }
+        .seat:hover { border-color: #334155; transform: scale(1.2); z-index: 10; }
+        .seat.active-seat { border-color: #2563eb !important; box-shadow: 0 0 0 3px rgba(37,99,235,0.4); background: #dbeafe !important; }
+        .seat.scanned { background: #10b981 !important; border-color: #059669 !important; box-shadow: 0 0 8px rgba(16,185,129,0.8) !important; }
+        .full-panel { flex: 1; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 25px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .list-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 10px; }
+        .list-table th, .list-table td { border-bottom: 1px solid #e2e8f0; padding: 12px 10px; text-align: left; }
+        .list-table th { background: #f8fafc; color: #475569; font-weight: bold; }
+        .mail-btn { background: #10b981; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .mail-btn:hover { background: #059669; }
+        .release-btn { background: #f1f5f9; color: #ef4444; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: bold; margin-bottom: 6px; color: #475569; }
+        .form-group input, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 0.9rem; }
+        .save-btn { background: #800020; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; font-weight: bold; display: block; margin-left: auto; margin-top: 15px; }
+        .counter-badge { background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 20px; font-weight: bold; font-size: 0.85rem; border: 1px solid #bae6fd; }
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-box { background: #ffffff; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); width: 90%; max-width: 400px; overflow: hidden; border: 1px solid #e2e8f0; animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes modalPop { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-header { background: #800020; color: #ffffff; padding: 15px; font-weight: bold; font-size: 1rem; text-align: center; }
+        .modal-body { padding: 20px; font-size: 0.9rem; color: #334155; line-height: 1.5; }
+        .modal-actions { display: flex; flex-direction: column; gap: 8px; padding: 0 20px 20px 20px; }
+        .modal-btn { width: 100%; border: 1px solid #cbd5e1; padding: 12px; border-radius: 6px; font-size: 0.9rem; font-weight: bold; cursor: pointer; text-align: center; transition: background 0.1s; }
+        .modal-btn.primary { background: #2563eb; color: white; border-color: #2563eb; }
+        .modal-btn.primary:hover { background: #1d4ed8; }
+        .modal-btn.secondary { background: #0ea5e9; color: white; border-color: #0ea5e9; }
+        .modal-btn.secondary:hover { background: #0284c7; }
+        .modal-btn.danger { background: #ef4444; color: white; border-color: #ef4444; }
+        .modal-btn.danger:hover { background: #dc2626; }
+        .modal-btn.cancel { background: #f1f5f9; color: #475569; }
+        .modal-btn.cancel:hover { background: #e2e8f0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+</head>
+<body>
+
+<div class="navbar">
+    <h1>🎟️ 大隈講堂 チケット管理システム</h1>
+    <div class="nav-links">
+        <button class="nav-btn active" onclick="switchTab('tab-map', this)">🗺️ 座席割り当て</button>
+        <button class="nav-btn" onclick="switchTab('tab-assigned', this)">✅ 座席確定表＆コピー</button>
+        <button class="nav-btn" onclick="switchTab('tab-config', this)">⚙️ 申し込み画面・コード編集</button>
+    </div>
+</div>
+
+<div id="tab-map" class="tab-content active">
+    <div class="sidebar">
+        <h2><span>📥 未配置チケット</span> <span id="unassignedCount" style="color:#94a3b8;">0件</span></h2>
+        <div class="filter-box">
+            <div class="filter-row">
+                <span>💺 座席種別:</span>
+                <select id="filterCodeType" onchange="renderAllData()">
+                    <option value="ALL">すべて表示</option>
+                </select>
+            </div>
+            <div class="filter-row">
+                <span>⏱️ 購入順:</span>
+                <div>
+                    <button id="sortAscBtn" class="active-sort" onclick="setSortOrder('ASC')">古い順</button>
+                    <button id="sortDescBtn" onclick="setSortOrder('DESC')">新しい順</button>
+                </div>
+            </div>
+        </div>
+        <div class="selection-status" id="selectionStatus" style="display: none;">
+            <span id="statusText">誰も選択されていません</span>
+            <button class="cancel-select" onclick="clearSelection()">解除</button>
+        </div>
+        <div class="scroll-list" id="unassignedList"></div>
+    </div>
+    <div class="map-area">
+        <h2>🎨 色の凡例 (マスター設定連動)</h2>
+        <div class="legend-area" id="legendArea"></div>
+        <h2>🗺️ 座席配置（チケット選択後、空席をクリックすると連番分の席を順番に配置可能）</h2>
+        <div class="scroll-wrapper">
+            <div class="stage-bar">STAGE / 舞台</div>
+            <div id="adminChart"></div>
+        </div>
+    </div>
+</div>
+
+<div id="tab-assigned" class="tab-content">
+    <div class="full-panel">
+        <h2>✅ 座席割り当て確定者一覧 (ワンクリックで案内文をクリップボードにコピー)</h2>
+        <table class="list-table">
+            <thead>
+                <tr>
+                    <th>購入順</th>
+                    <th>分類</th>
+                    <th>お名前（名義）</th>
+                    <th>メールアドレス</th>
+                    <th>枚数</th>
+                    <th>確定座席番号</th>
+                    <th>配信操作</th>
+                    <th>変更</th>
+                </tr>
+            </thead>
+            <tbody id="assignedTableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="tab-config" class="tab-content">
+    <div class="full-panel">
+        <h2>📊 販売枚数状況（管理者のみ確認可能）</h2>
+        <div style="display: flex; gap: 15px; margin-bottom: 25px;">
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 15px; border-radius: 8px; flex: 1;">
+                <span style="font-size: 0.8rem; color: #166534; font-weight: bold;">現在の総販売（売上）枚数</span>
+                <div style="font-size: 1.8rem; font-weight: bold; color: #15803d; margin-top: 5px;" id="statSoldTotal">0 枚</div>
+            </div>
+            <div style="background: #fffbeb; border: 1px solid #fef3c7; padding: 15px; border-radius: 8px; flex: 1;">
+                <span style="font-size: 0.8rem; color: #92400e; font-weight: bold;">残り販売可能枚数</span>
+                <div style="font-size: 1.8rem; font-weight: bold; color: #b45309; margin-top: 5px;" id="statSoldLeft">0 枚</div>
+            </div>
+        </div>
+
+        <h2>✍️ 申し込み（購入）画面のテキスト・販売枚数上限編集</h2>
+        <div class="form-group" style="background:#fff7ed; padding:15px; border-radius:6px; border:1px solid #ffedd5;">
+            <label style="color:#c2410c;">🎫 チケット総販売上限数設定 (上限に達すると購入画面が自動で「売り切れ」になります)</label>
+            <input type="number" id="maxTickets" placeholder="例: 1000" style="font-weight:bold; font-size:1.1rem; border-color:#fdba74;">
+        </div>
+        <div class="form-group">
+            <label>画面の大タイトル</label>
+            <input type="text" id="pageTitle">
+        </div>
+        <div class="form-group">
+            <label>補足説明文・サブテキスト</label>
+            <textarea id="pageSub" rows="3"></textarea>
+        </div>
+        <div class="form-group">
+            <label>申し込み完了画面のメッセージ</label>
+            <textarea id="successMsg" rows="3"></textarea>
+        </div>
+
+        <h2 style="margin-top: 30px;">🎫 内販コード＆識別カラー編集設定</h2>
+        <table class="list-table">
+            <thead>
+                <tr style="background: #f8fafc;">
+                    <th>コード</th>
+                    <th>管理名称</th>
+                    <th>表示カラー</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="codeTableBody"></tbody>
+        </table>
+        <button type="button" onclick="handleAddCodeRow()" style="margin-top:12px; background:#f1f5f9; border:1px solid #cbd5e1; padding:8px 16px; border-radius:4px; font-size:0.8rem; cursor:pointer; font-weight:bold;">＋ コードを新規追加</button>
+        <button class="save-btn" onclick="saveConfiguration()">設定をすべて保存して全体反映</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="seatModal">
+    <div class="modal-box">
+        <div class="modal-header" id="modalSeatTitle">座席詳細</div>
+        <div class="modal-body" id="modalSeatBody">座席情報を読み込んでいます...</div>
+        <div class="modal-actions">
+            <button class="modal-btn primary" id="btnMoveSingle">🔀 この1席だけを移動する</button>
+            <button class="modal-btn secondary" id="btnMoveAll">🔄 名義の全座席を一括移動する</button>
+            <button class="modal-btn danger" id="btnReleaseSingle">❌ この席の割り当てを解放</button>
+            <button class="modal-btn cancel" onclick="closeSeatModal()">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBDDlmF9qbKDbAD-aks3pxtjEDJQoS6MOQ",
+        authDomain: "shockers-8039a.firebaseapp.com",
+        projectId: "shockers-8039a",
+        storageBucket: "shockers-8039a.firebasestorage.app",
+        messagingSenderId: "608711484711",
+        appId: "1:608711484711:web:036c1098daf2f63ebfb502"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const exactSeatingPlan = [
+        { sectionName: "1階席", rows: [{ id: "A", blocks: [[7,11], [12,22], [23,27]] },{ id: "B", blocks: [[6,11], [12,22], [23,28]] },{ id: "C", blocks: [[5,11], [12,22], [23,29]] },{ id: "D", blocks: [[4,11], [12,22], [23,30]] },{ id: "E", blocks: [[3,11], [12,22], [23,31]] },{ id: "F", blocks: [[3,11], [12,22], [23,31]] },{ id: "G", blocks: [[2,11], [12,22], [23,32]] },{ id: "H", blocks: [[2,11], [12,22], [23,32]] },{ id: "I", blocks: [[2,11], [12,22], [23,32]] },{ id: "J", blocks: [[2,11], [12,22], [23,32]] },{ id: "K", blocks: [[1,11], [12,22], [23,29]] },{ id: "L", blocks: [[1,11], [12,22], [23,33]] },{ id: "M", blocks: [[1,11], [12,22], [23,33]] },{ id: "N", blocks: [[1,11], [12,22], [23,33]] },{ id: "O", blocks: [[1,11], [12,22], [23,33]] },{ id: "P", blocks: [[1,11], [12,22], [23,33]] },{ id: "Q", blocks: [[1,11], [12,22], [23,33]] },{ id: "R", blocks: [[1,11], [12,22], [23,33]] },{ id: "S", blocks: [[1,11], [12,22], [23,33]] },{ id: "T", blocks: [[1,11], [12,22], [23,33]] },{ id: "U", blocks: [[1,11], [12,22], [23,33]] }] },
+        { sectionName: "2階席 前方", rows: [{ id: "A", blocks: [[3,11], [12,23], [24,32]] },{ id: "B", blocks: [[2,11], [12,23], [24,33]] },{ id: "C", blocks: [[1,11], [12,23], [24,34]] },{ id: "D", blocks: [[1,11], [12,23], [24,34]] },{ id: "E", blocks: [[1,11], [12,23], [24,34]] },{ id: "F", blocks: [[1,11], [12,23], [24,34]] },{ id: "G", blocks: [[1,11], [12,23], [24,34]] }] },
+        { sectionName: "2階席 後方", rows: [{ id: "H", blocks: [[4,6], [7,10], [14,21], [25,28], [29,31]] },{ id: "I", blocks: [[4,6], [7,10], [14,21], [25,28], [29,31]] },{ id: "J", blocks: [[4,6], [7,10], [14,21], [25,28], [29,31]] },{ id: "K", blocks: [[4,6], [7,10], [14,21], [25,28], [29,31]] },{ id: "L", blocks: [[2,6], [7,13], [14,21], [22,28], [29,33]] },{ id: "M", blocks: [[2,6], [7,13], [14,21], [22,28], [29,33]] },{ id: "N", blocks: [[2,6], [7,13], [14,21], [22,28], [29,33]] },{ id: "O", blocks: [[1,6], [7,13], [14,21], [22,28], [29,34]] },{ id: "P", blocks: [[1,6], [7,13], [14,21], [22,28], [29,34]] },{ id: "Q", blocks: [[1,4], null, null, null, [31,34]] }] }
+    ];
+
+    let currentSelectedTicket = null; 
+    let currentSortOrder = 'ASC'; 
+    let dbTickets = [];
+    let dbConfig = { pageTitle: '', pageSub: '', successMsg: '', maxTickets: 1000, codes: [] };
+    let moveMode = { active: false, ticketId: null, targetSeatId: null, moveAll: false };
+
+    window.switchTab = function(tabId, btnEl) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btnEl.classList.add('active');
+    }
+
+    window.setSortOrder = function(order) {
+        currentSortOrder = order;
+        document.getElementById('sortAscBtn').className = order === 'ASC' ? 'active-sort' : '';
+        document.getElementById('sortDescBtn').className = order === 'DESC' ? 'active-sort' : '';
+        renderAllData();
+    }
+
+    const container = document.getElementById('adminChart');
+    exactSeatingPlan.forEach(sec => {
+        const secDiv = document.createElement('div');
+        secDiv.className = 'floor-section';
+        const secTitle = document.createElement('div');
+        secTitle.className = 'floor-section-title';
+        secTitle.innerText = sec.sectionName;
+        secDiv.appendChild(secTitle);
+
+        sec.rows.forEach(row => {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'row-container';
+            const lLabel = document.createElement('div');
+            lLabel.className = 'row-label';
+            lLabel.innerText = row.id;
+            rowDiv.appendChild(lLabel);
+
+            const gridDiv = document.createElement('div');
+            gridDiv.className = 'seats-grid';
+
+            row.blocks.forEach(range => {
+                if (range) {
+                    for (let sNum = range[0]; sNum <= range[1]; sNum++) {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'seat-wrapper';
+                        if (sNum >= 12 && sNum <= 22) wrapper.classList.add('curve-center');
+                        else if ((sNum >= 7 && sNum <= 11) || (sNum >= 23 && sNum <= 28)) wrapper.classList.add('curve-mid-left');
+
+                        let gridPos = sNum;
+                        if (sec.sectionName === "2階席 後方") {
+                            if (sNum > 6) gridPos += 2; if (sNum > 11) gridPos += 2; if (sNum > 22) gridPos += 2; if (sNum > 28) gridPos += 2;
+                        } else {
+                            if (sNum > 11) gridPos += 2; if (sNum > 22) gridPos += 2;
+                        }
+                        wrapper.style.gridColumn = gridPos;
+
+                        const seat = document.createElement('div');
+                        seat.className = 'seat';
+                        const seatId = `${sec.sectionName} ${row.id}列-${sNum}番`;
+                        seat.id = "seat-" + seatId;
+                        seat.addEventListener('click', () => handleSeatClick(seatId));
+                        wrapper.appendChild(seat);
+                        gridDiv.appendChild(wrapper);
+                    }
+                }
+            });
+            rowDiv.appendChild(gridDiv);
+            secDiv.appendChild(rowDiv);
+        });
+        container.appendChild(secDiv);
+    });
+
+    onSnapshot(doc(db, "config", "master"), (docSnap) => {
+        if (docSnap.exists()) {
+            dbConfig = docSnap.data();
+        } else {
+            dbConfig = { 
+                pageTitle: '早稲田大学 大隈記念講堂 単独公演 チケット予約フォーム', 
+                pageSub: '内販コードをお持ちの方は入力してください。', 
+                successMsg: 'チケットのお申し込みが完了いたしました！', 
+                maxTickets: 1000,
+                codes: [{ code: '外販', name: '一般一般外販', color: '#a855f7' }] 
+            };
+        }
+        updateFilterDropdown();
+        loadConfigFields();
+        renderLegend();
+        renderAllData();
+    });
+
+    const ticketsQuery = query(collection(db, "tickets"), orderBy("createdAt", "asc"));
+    onSnapshot(ticketsQuery, (querySnapshot) => {
+        dbTickets = [];
+        let index = 1;
+        let totalSold = 0;
+        querySnapshot.forEach((doc) => {
+            const data = doc.data();
+            totalSold += parseInt(data.count || 0);
+            dbTickets.push({
+                id: doc.id,
+                orderIndex: index++,
+                ...data
+            });
+        });
+        
+        document.getElementById('statSoldTotal').innerText = totalSold + " 枚";
+        const maxT = parseInt(dbConfig.maxTickets || 1000);
+        document.getElementById('statSoldLeft').innerText = Math.max(0, maxT - totalSold) + " 枚";
+
+        renderAllData();
+    });
+
+    function updateFilterDropdown() {
+        const select = document.getElementById('filterCodeType');
+        if(!select) return;
+        const currentVal = select.value;
+        select.innerHTML = '<option value="ALL">すべて表示</option>';
+        if(dbConfig.codes) {
+            dbConfig.codes.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.code;
+                opt.innerText = `${c.name} (${c.code})`;
+                select.appendChild(opt);
+            });
+        }
+        select.value = currentVal;
+    }
+
+    function renderLegend() {
+        const legendArea = document.getElementById('legendArea');
+        if(!legendArea) return;
+        legendArea.innerHTML = '';
+        if(dbConfig.codes) {
+            dbConfig.codes.forEach(c => {
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `<div class="legend-color" style="background:${c.color}"></div><span>${c.name}(${c.code})</span>`;
+                legendArea.appendChild(item);
+            });
+        }
+    }
+
+    window.renderAllData = function() {
+        const listDiv = document.getElementById('unassignedList');
+        if(!listDiv) return;
+        listDiv.innerHTML = '';
+
+        document.querySelectorAll('.seat').forEach(el => {
+            el.className = 'seat';
+            el.style.background = '';
+            el.style.borderColor = '';
+        });
+
+        const selectedFilter = document.getElementById('filterCodeType').value;
+        let unassignedPool = dbTickets.filter(t => t.seatIds && t.seatIds.includes(null));
+        
+        if (selectedFilter !== 'ALL') {
+            unassignedPool = unassignedPool.filter(t => t.codeType.toLowerCase() === selectedFilter.toLowerCase());
+        }
+
+        if (currentSortOrder === 'DESC') {
+            unassignedPool.sort((a, b) => b.orderIndex - a.orderIndex);
+        } else {
+            unassignedPool.sort((a, b) => a.orderIndex - b.orderIndex);
+        }
+
+        unassignedPool.forEach(t => {
+            const codeObj = dbConfig.codes.find(c => c.code.toLowerCase() === t.codeType.toLowerCase()) || { name: '外販', color: '#a855f7' };
+            const card = document.createElement('div');
+            card.className = 'unassigned-card';
+            if (currentSelectedTicket && currentSelectedTicket.id === t.id) card.classList.add('active');
+            
+            const assignedCount = t.seatIds.filter(s => s !== null).length;
+
+            card.innerHTML = `
+                <span class="order-num">#${t.orderIndex}</span>
+                <span class="badge" style="background:${codeObj.color}">${t.codeType}</span><b>${t.name}様</b><br>
+                <span style="color:#64748b; font-size:0.75rem;">希望枚数: ${t.count}枚 <span class="counter-badge">残 ${t.count - assignedCount}席配置可</span></span>
+            `;
+            card.onclick = () => handleTicketSelect(t);
+            listDiv.appendChild(card);
+        });
+        
+        document.getElementById('unassignedCount').innerText = unassignedPool.length + "件";
+
+        dbTickets.forEach(t => {
+            if (t.seatIds) {
+                t.seatIds.forEach(seatId => {
+                    if (seatId) {
+                        const seatEl = document.getElementById("seat-" + seatId);
+                        if (seatEl) {
+                            const isScanned = t.scannedSeats && t.scannedSeats.includes(seatId);
+                            if (isScanned) {
+                                seatEl.classList.add('scanned');
+                            } else {
+                                const codeObj = dbConfig.codes.find(c => c.code.toLowerCase() === t.codeType.toLowerCase()) || { color: '#a855f7' };
+                                seatEl.style.background = codeObj.color;
+                                seatEl.style.borderColor = '#1e293b';
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        const indicator = document.getElementById('selectionStatus');
+        const statusText = document.getElementById('statusText');
+        
+        if (moveMode.active) {
+            indicator.style.display = 'flex';
+            const t = dbTickets.find(ticket => ticket.id === moveMode.ticketId);
+            if (moveMode.moveAll) {
+                statusText.innerText = `🔄 [一括移動中] ${t.name}様の全座席 (${t.count}枚) の新しい開始席を選択してください`;
+            } else {
+                statusText.innerText = `🔄 [単一移動中] ${t.name}様 の「${moveMode.targetSeatId}」を移動する空席を選択してください`;
+            }
+        } else if (currentSelectedTicket) {
+            indicator.style.display = 'flex';
+            const assignedCount = currentSelectedTicket.seatIds.filter(s => s !== null).length;
+            const nextIndex = assignedCount + 1;
+            statusText.innerText = `👤 配置中: [#${currentSelectedTicket.orderIndex}] ${currentSelectedTicket.name}様 (${nextIndex}枠目/全${currentSelectedTicket.count}枠)`;
+        } else {
+            indicator.style.display = 'none';
+        }
+
+        renderAssignedTable();
+    }
+
+    window.handleTicketSelect = function(ticket) {
+        moveMode = { active: false, ticketId: null, targetSeatId: null, moveAll: false };
+        currentSelectedTicket = ticket;
+        renderAllData();
+    }
+
+    window.handleSeatClick = async function(seatId) {
+        const occupied = dbTickets.find(t => t.seatIds && t.seatIds.includes(seatId));
+        if (occupied) {
+            if (moveMode.active) {
+                alert("移動先には、すでに埋まっている席を選択することはできません。");
+                return;
+            }
+            
+            document.getElementById('modalSeatTitle').innerText = `💺 座席操作: ${seatId}`;
+            document.getElementById('modalSeatBody').innerHTML = `
+                <b>名義人様:</b> ${occupied.name} 様<br>
+                <b>管理分類:</b> ${occupied.codeType}<br>
+                <b>現在の配置状況:</b> ${occupied.seatIds.filter(s => s !== null).length}席中 / ${occupied.count}席
+            `;
+
+            const btnSingle = document.getElementById('btnMoveSingle');
+            const btnAll = document.getElementById('btnMoveAll');
+            const btnRelease = document.getElementById('btnReleaseSingle');
+
+            btnSingle.onclick = () => {
+                currentSelectedTicket = null;
+                moveMode = { active: true, ticketId: occupied.id, targetSeatId: seatId, moveAll: false };
+                closeSeatModal();
+                renderAllData();
+            };
+
+            btnAll.onclick = () => {
+                currentSelectedTicket = null;
+                moveMode = { active: true, ticketId: occupied.id, targetSeatId: seatId, moveAll: true };
+                closeSeatModal();
+                renderAllData();
+            };
+
+            btnRelease.onclick = async () => {
+                if (confirm(`${occupied.name}様の割り当て（${seatId}）を解除しますか？`)) {
+                    const newSeatIds = occupied.seatIds.map(s => s === seatId ? null : s);
+                    let newScanned = occupied.scannedSeats || [];
+                    newScanned = newScanned.filter(s => s !== seatId);
+
+                    await updateDoc(doc(db, "tickets", occupied.id), { 
+                        seatIds: newSeatIds, 
+                        scannedSeats: newScanned,
+                        status: 'reserved' 
+                    });
+                    closeSeatModal();
+                    clearSelection();
+                }
+            };
+
+            document.getElementById('seatModal').style.display = 'flex';
+            return;
+        }
+
+        if (moveMode.active) {
+            const targetTicket = dbTickets.find(t => t.id === moveMode.ticketId);
+            if (!targetTicket) return;
+
+            if (moveMode.moveAll) {
+                let updatedSeatIds = [...targetTicket.seatIds];
+                const countToMove = targetTicket.seatIds.length;
+                
+                updatedSeatIds = Array(countToMove).fill(null);
+                updatedSeatIds[0] = seatId;
+
+                await updateDoc(doc(db, "tickets", targetTicket.id), {
+                    seatIds: updatedSeatIds,
+                    scannedSeats: []
+                });
+                
+                if (countToMove > 1) {
+                    currentSelectedTicket = dbTickets.find(t => t.id === moveMode.ticketId);
+                    currentSelectedTicket.seatIds = updatedSeatIds;
+                }
+                moveMode = { active: false, ticketId: null, targetSeatId: null, moveAll: false };
+                renderAllData();
+                alert(`${targetTicket.name}様の一括移動を開始しました。残りの席を続けて空席エリアへクリックして配置してください。`);
+            } else {
+                const updatedSeatIds = targetTicket.seatIds.map(s => s === moveMode.targetSeatId ? seatId : s);
+                let updatedScanned = targetTicket.scannedSeats || [];
+                updatedScanned = updatedScanned.filter(s => s !== moveMode.targetSeatId);
+
+                await updateDoc(doc(db, "tickets", targetTicket.id), {
+                    seatIds: updatedSeatIds,
+                    scannedSeats: updatedScanned
+                });
+                moveMode = { active: false, ticketId: null, targetSeatId: null, moveAll: false };
+                renderAllData();
+            }
+            return;
+        }
+
+        if (currentSelectedTicket) {
+            const nextEmptyIdx = currentSelectedTicket.seatIds.indexOf(null);
+            if (nextEmptyIdx !== -1) {
+                const updatedSeatIds = [...currentSelectedTicket.seatIds];
+                updatedSeatIds[nextEmptyIdx] = seatId;
+
+                await updateDoc(doc(db, "tickets", currentSelectedTicket.id), {
+                    seatIds: updatedSeatIds
+                });
+
+                if (updatedSeatIds.indexOf(null) === -1) {
+                    clearSelection();
+                } else {
+                    currentSelectedTicket.seatIds = updatedSeatIds;
+                    renderAllData();
+                }
+            }
+        }
+    }
+
+    window.closeSeatModal = function() {
+        document.getElementById('seatModal').style.display = 'none';
+    }
+
+    window.clearSelection = function() {
+        currentSelectedTicket = null;
+        moveMode = { active: false, ticketId: null, targetSeatId: null, moveAll: false };
+        renderAllData();
+    }
+
+    function renderAssignedTable() {
+        const tbody = document.getElementById('assignedTableBody');
+        if(!tbody) return;
+        tbody.innerHTML = '';
+        
+        const assignedList = dbTickets.filter(t => t.seatIds && t.seatIds.some(s => s !== null));
+
+        if (assignedList.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#94a3b8; padding:30px;">現在、座席が配置されているチケットはありません。</td></tr>`;
+            return;
+        }
+
+        assignedList.sort((a,b) => a.orderIndex - b.orderIndex);
+
+        assignedList.forEach(t => {
+            const codeObj = dbConfig.codes.find(c => c.code.toLowerCase() === t.codeType.toLowerCase()) || { name: '一般外販', color: '#a855f7' };
+            const actualSeats = t.seatIds.filter(s => s !== null);
+            const seatsStr = actualSeats.join(', ');
+
+            const tr = document.createElement('tr');
+            const isAllScanned = t.status === 'scanned';
+            const scannedBadge = isAllScanned ? ' <span style="color:#10b981; font-weight:bold;">[全員入場済]</span>' : (t.scannedSeats && t.scannedSeats.length > 0 ? ` <span style="color:#eab308; font-weight:bold;">[一部入場済 ${t.scannedSeats.length}/${actualSeats.length}]</span>` : '');
+
+            tr.innerHTML = `
+                <td style="font-family:monospace; color:#94a3b8;">#${t.orderIndex}</td>
+                <td><span class="badge" style="background:${codeObj.color}">${t.codeType}</span></td>
+                <td><b>${t.name}様</b>${scannedBadge}</td>
+                <td>${t.email}</td>
+                <td><b>${t.count}枚</b></td>
+                <td><span style="color:#059669; font-weight:bold; font-size:0.85rem;">${seatsStr}</span></td>
+                <td><button class="mail-btn" id="copy-btn-${t.id}">✉️ 案内文面をコピー</button></td>
+                <td><button class="release-btn" onclick="releaseAllSeats('${t.id}')">全席解放</button></td>
+            `;
+
+            tr.querySelector(`#copy-btn-${t.id}`).addEventListener('click', function() {
+                let seatDetailsText = "";
+                const baseUrl = window.location.origin;
+
+                actualSeats.forEach((seat, idx) => {
+                    const shortLink = `${baseUrl}/scan.html?id=${t.id}&seat=${encodeURIComponent(seat)}`;
+                    seatDetailsText += `■ ${idx + 1}枚目座席：${seat}\n🔗 チケット表示リンク（タップしてQRコードを表示）:\n${shortLink}\n\n`;
+                });
+
+                const copyMessage = `${t.name}様\n\nお世話になっております。公演事務局です。\nお申し込みいただいたチケットの座席が確定いたしました。\n\n【重要：電子チケットのご案内】\n当日は受付スタッフが端末でのスキャンによる入場確認を行います。\nお客様側で事前に印刷等をしていただく必要はございません。\n\n入場時は、以下の「チケット表示リンク」をスマホでタップして開き、表示されるQRコードを受付スタッフにご提示ください。\n\n${seatDetailsText}皆様のご来場を心よりお待ちしております。`;
+
+                navigator.clipboard.writeText(copyMessage).then(() => {
+                    this.innerText = "✅ コピー完了！";
+                    this.style.background = "#475569";
+                    setTimeout(() => {
+                        this.innerText = "✉️ 案内文面をコピー";
+                        this.style.background = "#10b981";
+                    }, 2000);
+                }).catch(err => {
+                    alert("コピーに失敗しました。");
+                });
+            });
+
+            tbody.appendChild(tr);
+        });
+    }
+
+    window.releaseAllSeats = async function(ticketId) {
+        if(confirm("このチケットのすべての座席割り当てを解放し、未確定状態に戻しますか？")) {
+            const ticket = dbTickets.find(t => t.id === ticketId);
+            if(ticket) {
+                const resetSeats = Array(ticket.count).fill(null);
+                await updateDoc(doc(db, "tickets", ticketId), { 
+                    seatIds: resetSeats, 
+                    scannedSeats: [],
+                    status: 'reserved' 
+                });
+                clearSelection();
+            }
+        }
+    }
+
+    window.loadConfigFields = function() {
+        document.getElementById('maxTickets').value = dbConfig.maxTickets || 1000;
+        document.getElementById('pageTitle').value = dbConfig.pageTitle || '';
+        document.getElementById('pageSub').value = dbConfig.pageSub || '';
+        document.getElementById('successMsg').value = dbConfig.successMsg || '';
+        
+        const tbody = document.getElementById('codeTableBody');
+        if(!tbody) return;
+        tbody.innerHTML = '';
+        if(dbConfig.codes) {
+            dbConfig.codes.forEach((c, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><input type="text" value="${c.code}" id="code-val-${index}" placeholder="例: 21ki" ${c.code==='外販'?'readonly style="background:#f1f5f9"':''}></td>
+                    <td><input type="text" value="${c.name}" id="code-name-${index}" placeholder="例: 21期生内販"></td>
+                    <td><input type="color" value="${c.color}" id="code-color-${index}" style="width:50px; height:30px; padding:0; border:1px solid #cbd5e1; cursor:pointer;"></td>
+                    <td>${c.code==='外販'?'':`<button type="button" style="background:#ef4444; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;" onclick="deleteCodeRow(${index})">削除</button>`}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    }
+
+    window.handleAddCodeRow = function() {
+        syncFormToCurrentMemory();
+        if(!dbConfig.codes) dbConfig.codes = [];
+        dbConfig.codes.push({ code: '', name: '', color: '#3b82f6' });
+        loadConfigFields();
+    }
+
+    window.deleteCodeRow = function(idx) {
+        syncFormToCurrentMemory();
+        dbConfig.codes.splice(idx, 1);
+        loadConfigFields();
+    }
+
+    function syncFormToCurrentMemory() {
+        dbConfig.maxTickets = parseInt(document.getElementById('maxTickets').value || 1000);
+        dbConfig.pageTitle = document.getElementById('pageTitle').value;
+        dbConfig.pageSub = document.getElementById('pageSub').value;
+        dbConfig.successMsg = document.getElementById('successMsg').value;
+        
+        const tbody = document.getElementById('codeTableBody');
+        if(!tbody) return;
+        const rows = tbody.querySelectorAll('tr');
+        const updatedCodes = [];
+        rows.forEach((row, i) => {
+            const cVal = document.getElementById(`code-val-${i}`);
+            const cName = document.getElementById(`code-name-${i}`);
+            const cColor = document.getElementById(`code-color-${i}`);
+            if(cVal && cName && cColor) {
+                updatedCodes.push({
+                    code: cVal.value.trim(),
+                    name: cName.value.trim(),
+                    color: cColor.value
+                });
+            }
+        });
+        dbConfig.codes = updatedCodes;
+    }
+
+    window.saveConfiguration = async function() {
+        syncFormToCurrentMemory();
+        await setDoc(doc(db, "config", "master"), dbConfig);
+        alert("Firebaseへ設定を保存しました！");
+    }
+</script>
+</body>
+</html>
